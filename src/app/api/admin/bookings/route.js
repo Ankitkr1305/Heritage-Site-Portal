@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
-import { connectToDatabase } from '@/lib/mongodb';
-import Booking from '@/models/Booking';
-import { getBookings } from '@/lib/dbService';
+import { getBookings, updateBookingStatus } from '@/lib/dbService';
+export const dynamic = 'force-dynamic';
 export async function GET() {
     try {
         const bookings = await getBookings();
@@ -18,12 +17,8 @@ export async function PUT(req) {
         if (!bookingId || !status) {
             return NextResponse.json({ success: false, message: 'Booking ID and status required' }, { status: 400 });
         }
-        const { isConnected } = await connectToDatabase();
-        if (isConnected) {
-            const updated = await Booking.findOneAndUpdate({ bookingId }, { $set: { status } }, { new: true });
-            return NextResponse.json({ success: true, booking: updated, message: `Pass ${bookingId} updated to ${status}` });
-        }
-        return NextResponse.json({ success: true, message: `Updated status to ${status}` });
+        const result = await updateBookingStatus(bookingId, status);
+        return NextResponse.json(result);
     }
     catch (error) {
         return NextResponse.json({ success: false, message: error.message }, { status: 500 });

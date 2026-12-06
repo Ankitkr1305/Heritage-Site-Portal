@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getBookings, createBooking } from '@/lib/dbService';
+export const dynamic = 'force-dynamic';
 export async function GET() {
     try {
         const bookings = await getBookings();

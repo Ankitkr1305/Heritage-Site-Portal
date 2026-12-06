@@ -7,17 +7,31 @@ export default function AdminBookingsPage() {
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('ALL');
     const [loading, setLoading] = useState(true);
+    const [admittingId, setAdmittingId] = useState(null);
+    const [actionFeedback, setActionFeedback] = useState(null);
     const [selectedPass, setSelectedPass] = useState(null);
     useEffect(() => {
         fetchBookings();
     }, []);
+    const getLocalCheckedInIds = () => {
+        if (typeof window === 'undefined') return [];
+        try {
+            const raw = localStorage.getItem('heritage_checked_in_ids');
+            return raw ? JSON.parse(raw) : [];
+        }
+        catch (e) {
+            return [];
+        }
+    };
     const fetchBookings = async () => {
         setLoading(true);
         try {
-            const res = await fetch('/api/admin/bookings');
+            const res = await fetch('/api/admin/bookings', { cache: 'no-store' });
             const data = await res.json();
             if (data.success && data.bookings) {
-                setBookings(data.bookings);
+                const checkedInIds = getLocalCheckedInIds();
+                const merged = data.bookings.map((b) => (checkedInIds.includes(b.bookingId) ? { ...b, status: 'CHECKED_IN' } : b));
+                setBookings(merged);
             }
         }
         catch (e) {
@@ -28,22 +42,42 @@ export default function AdminBookingsPage() {
         }
     };
     const handleCheckIn = async (bookingId) => {
+        setAdmittingId(bookingId);
+        setActionFeedback(null);
         try {
             const res = await fetch('/api/admin/bookings', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ bookingId, status: 'CHECKED_IN' }),
             });
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status}`);
+            }
             const data = await res.json();
             if (data.success) {
+                if (typeof window !== 'undefined') {
+                    const existing = getLocalCheckedInIds();
+                    if (!existing.includes(bookingId)) {
+                        localStorage.setItem('heritage_checked_in_ids', JSON.stringify([...existing, bookingId]));
+                    }
+                }
                 setBookings((prev) => prev.map((b) => (b.bookingId === bookingId ? { ...b, status: 'CHECKED_IN' } : b)));
                 if (selectedPass?.bookingId === bookingId) {
                     setSelectedPass((prev) => ({ ...prev, status: 'CHECKED_IN' }));
                 }
+                setActionFeedback({ type: 'success', text: `✓ Pass ${bookingId} verified & admitted through turnstile!` });
+                setTimeout(() => setActionFeedback(null), 3500);
+            }
+            else {
+                setActionFeedback({ type: 'error', text: data.message || 'Check-in failed.' });
             }
         }
         catch (e) {
             console.error(e);
+            setActionFeedback({ type: 'error', text: `Failed to admit ${bookingId}: ${e.message}` });
+        }
+        finally {
+            setAdmittingId(null);
         }
     };
     const filtered = bookings.filter((b) => {
@@ -87,6 +121,11 @@ export default function AdminBookingsPage() {
       </div>
 
       {/* KPI Stats Bar */}
+      {actionFeedback && (<div className={`p-3 rounded-xl border text-xs font-semibold ${actionFeedback.type === 'success'
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                : 'bg-red-50 border-red-300 text-red-700'}`}>
+          {actionFeedback.text}
+        </div>)}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white p-4 rounded-xl border border-stone-200 shadow-2xs">
           <span className="text-[11px] font-mono text-stone-400 uppercase">TOTAL PASSES ISSUED</span>
@@ -172,8 +211,8 @@ export default function AdminBookingsPage() {
                       View QR
                     </button>
 
-                    {booking.status !== 'CHECKED_IN' ? (<button onClick={() => handleCheckIn(booking.bookingId)} className="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs px-3 py-1.5 rounded-lg transition-all shadow-2xs">
-                        Admit (Scan)
+                    {booking.status !== 'CHECKED_IN' ? (<button onClick={() => handleCheckIn(booking.bookingId)} disabled={admittingId === booking.bookingId} className="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-semibold text-xs px-3 py-1.5 rounded-lg transition-all shadow-2xs">
+                        {admittingId === booking.bookingId ? 'Admitting...' : 'Admit (Scan)'}
                       </button>) : (<span className="text-emerald-700 font-bold text-xs">✓ Checked In</span>)}
                   </td>
                 </tr>))}

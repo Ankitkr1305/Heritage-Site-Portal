@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAlerts, createAlert } from '@/lib/dbService';
+export const dynamic = 'force-dynamic';
 export async function GET() {
     try {
         const { data, isDbConnected } = await getAlerts();

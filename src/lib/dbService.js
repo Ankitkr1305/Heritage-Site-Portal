@@ -4,11 +4,8 @@ import Sensor from '@/models/Sensor';
 import Booking from '@/models/Booking';
 import Alert from '@/models/Alert';
 import { INITIAL_MONUMENTS, INITIAL_SENSORS, INITIAL_ALERTS, } from '@/data/initialData';
-// In-memory fallback stores
-let inMemoryMonuments = [...INITIAL_MONUMENTS];
-let inMemorySensors = [...INITIAL_SENSORS];
-let inMemoryAlerts = [...INITIAL_ALERTS];
-let inMemoryBookings = [
+// Shared in-memory fallback stores across Next.js route handlers
+const defaultBookings = [
     {
         bookingId: 'PASS-TM-88219',
         monumentSlug: 'taj-mahal',
@@ -44,6 +41,18 @@ let inMemoryBookings = [
         createdAt: new Date().toISOString(),
     },
 ];
+if (!globalThis.__heritageStore) {
+    globalThis.__heritageStore = {
+        monuments: INITIAL_MONUMENTS.map((m) => ({ ...m })),
+        sensors: INITIAL_SENSORS.map((s) => ({ ...s })),
+        alerts: INITIAL_ALERTS.map((a) => ({ ...a })),
+        bookings: defaultBookings.map((b) => ({ ...b })),
+    };
+}
+const inMemoryMonuments = globalThis.__heritageStore.monuments;
+const inMemorySensors = globalThis.__heritageStore.sensors;
+const inMemoryAlerts = globalThis.__heritageStore.alerts;
+const inMemoryBookings = globalThis.__heritageStore.bookings;
 // Helper to seed MongoDB when connected
 export async function seedDatabaseIfEmpty() {
     const { conn, isConnected } = await connectToDatabase();
@@ -232,5 +241,72 @@ export async function createBooking(payload) {
         success: true,
         booking: bookingDoc,
         isDbConnected: isDb,
+    };
+}
+// Update booking check-in / admission status (MongoDB + shared in-memory fallback)
+export async function updateBookingStatus(bookingId, status) {
+    let updatedBooking = null;
+    let isDb = false;
+    const memIndex = inMemoryBookings.findIndex((b) => b.bookingId === bookingId);
+    if (memIndex !== -1) {
+        inMemoryBookings[memIndex] = { ...inMemoryBookings[memIndex], status };
+        updatedBooking = inMemoryBookings[memIndex];
+    }
+    try {
+        const { isConnected } = await connectToDatabase();
+        if (isConnected) {
+            isDb = true;
+            const dbUpdated = await Booking.findOneAndUpdate({ bookingId }, { $set: { status } }, { new: true }).lean();
+            if (dbUpdated) {
+                updatedBooking = dbUpdated;
+            }
+        }
+    }
+    catch (e) {
+        console.warn('MongoDB booking update warning:', e.message);
+    }
+    return {
+        success: true,
+        booking: updatedBooking || { bookingId, status },
+        isDbConnected: isDb,
+        message: `Pass ${bookingId} updated to ${status}`,
+    };
+}
+// Update monument visitor count, crowd status, capacity, or gates (MongoDB + shared in-memory fallback)
+export async function updateMonumentAdmin({ slug, currentVisitors, crowdStatus, maxCapacity, gates }) {
+    const updateData = {};
+    if (currentVisitors !== undefined)
+        updateData.currentVisitors = Number(currentVisitors);
+    if (crowdStatus)
+        updateData.crowdStatus = crowdStatus;
+    if (maxCapacity !== undefined)
+        updateData.maxCapacity = Number(maxCapacity);
+    if (gates)
+        updateData.gates = gates;
+    let updatedMonument = null;
+    let isDb = false;
+    const memIndex = inMemoryMonuments.findIndex((m) => m.slug === slug);
+    if (memIndex !== -1) {
+        inMemoryMonuments[memIndex] = { ...inMemoryMonuments[memIndex], ...updateData };
+        updatedMonument = inMemoryMonuments[memIndex];
+    }
+    try {
+        const { isConnected } = await connectToDatabase();
+        if (isConnected) {
+            isDb = true;
+            const dbUpdated = await Monument.findOneAndUpdate({ slug }, { $set: updateData }, { new: true }).lean();
+            if (dbUpdated) {
+                updatedMonument = dbUpdated;
+            }
+        }
+    }
+    catch (e) {
+        console.warn('MongoDB monument update warning:', e.message);
+    }
+    return {
+        success: true,
+        monument: updatedMonument,
+        isDbConnected: isDb,
+        message: 'Monument updated successfully',
     };
 }
