@@ -111,7 +111,7 @@ export async function POST(req) {
             isDbConnected: isDb,
         });
         // Attach signed JWT cookie to response
-        return setAuthCookie(response, token);
+        return setAuthCookie(response, token, req);
     }
     catch (err) {
         return NextResponse.json({ success: false, message: err.message || 'Authentication error.' }, { status: 500 });

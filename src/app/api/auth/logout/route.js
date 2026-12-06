@@ -5,5 +5,5 @@ export async function POST(req) {
         success: true,
         message: 'Logged out successfully.',
     });
-    return clearAuthCookie(response);
+    return clearAuthCookie(response, req);
 }

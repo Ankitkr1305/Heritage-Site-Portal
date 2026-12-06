@@ -38,6 +38,25 @@ export default function LoginPage() {
             setIsSignUp(false);
         }
     };
+    const persistAndRedirect = (data) => {
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('heritage_user', JSON.stringify(data.user));
+            if (data.token) {
+                localStorage.setItem('heritage_jwt_token', data.token);
+                const isHttps = window.location.protocol === 'https:';
+                document.cookie = `heritage_auth_token=${encodeURIComponent(data.token)}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax${isHttps ? '; Secure' : ''}`;
+            }
+            const params = new URLSearchParams(window.location.search);
+            const redirectParam = params.get('redirect');
+            const isOfficer = data.user.role === 'officer' || data.user.role === 'admin';
+            const targetUrl = isOfficer
+                ? (redirectParam && redirectParam.startsWith('/admin') ? redirectParam : '/admin')
+                : '/';
+            setTimeout(() => {
+                window.location.assign(targetUrl);
+            }, 600);
+        }
+    };
     const handleSubmit = async (e) => {
         e.preventDefault();
         setErrorMessage(null);
@@ -54,19 +73,7 @@ export default function LoginPage() {
                 const data = await res.json();
                 if (data.success) {
                     setSuccessMessage(`Account registered as ${data.user.role === 'officer' ? 'ASI Officer' : 'Visitor'}! Redirecting...`);
-                    if (typeof window !== 'undefined') {
-                        localStorage.setItem('heritage_user', JSON.stringify(data.user));
-                        if (data.token)
-                            localStorage.setItem('heritage_jwt_token', data.token);
-                    }
-                    setTimeout(() => {
-                        if (data.user.role === 'officer' || data.user.role === 'admin') {
-                            router.push('/admin');
-                        }
-                        else {
-                            router.push('/');
-                        }
-                    }, 1000);
+                    persistAndRedirect(data);
                 }
                 else {
                     setErrorMessage(data.message || 'Registration failed');
@@ -82,19 +89,7 @@ export default function LoginPage() {
                 const data = await res.json();
                 if (data.success) {
                     setSuccessMessage(`Signed in as ${data.user.role === 'officer' ? 'ASI Officer (Admin Mode)' : data.user.name}! Redirecting...`);
-                    if (typeof window !== 'undefined') {
-                        localStorage.setItem('heritage_user', JSON.stringify(data.user));
-                        if (data.token)
-                            localStorage.setItem('heritage_jwt_token', data.token);
-                    }
-                    setTimeout(() => {
-                        if (data.user.role === 'officer' || data.user.role === 'admin') {
-                            router.push('/admin');
-                        }
-                        else {
-                            router.push('/');
-                        }
-                    }, 1000);
+                    persistAndRedirect(data);
                 }
                 else {
                     setErrorMessage(data.message || 'Invalid credentials');
